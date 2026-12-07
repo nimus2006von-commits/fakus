@@ -1,6 +1,25 @@
-# Zvezek — študentski organizator
+# Zvezek — študentski organizator (v2)
 
-Spletna aplikacija (PWA) za organizacijo študijskih materialov po predmetih:
+Spletna aplikacija (PWA) za organizacijo študijskih materialov po predmetih.
+
+## Novo v v2
+
+- **Plasti neposredno na straneh PDF-ja** — tekst, risbe (S Pen) in slike kot plasti čez posamezne strani PDF-ja. Nič več posebnih zapiskov ob PDF-u: tipkaš na računalniku, rišeš na tablici, vedno v istem dokumentu.
+- **Sinhronizacija prek Google Drive** — prijava z Google računom, podatki v skriti mapi podatkov aplikacije (`appDataFolder`) v tvojem Drive (15 GB brezplačno, brez stroškov). Sinhronizirajo se predmeti, zapiski, plasti po straneh (združevanje po plasteh — tipkano na PC in narisano na tablici se sešteje) in sami PDF-ji.
+
+## Nastavitev Google prijave (enkrat, ~5 minut, brezplačno)
+
+1. Odpri [console.cloud.google.com](https://console.cloud.google.com/) in izberi svoj projekt.
+2. **API-ji in storitve → Knjižnica** → poišči in omogoči **Google Drive API**.
+3. **API-ji in storitve → Poverilnice → Ustvari poverilnice → ID odjemalca OAuth**.
+   - Vrsta aplikacije: **Spletna aplikacija**
+   - Pooblaščeni izvori JavaScript:
+     - `https://TVOJ-GITHUB-UPORABNIK.github.io` (npr. `https://nimus2006von-commits.github.io`)
+     - `http://localhost:8080` (za lokalno testiranje)
+4. Skopiraj **ID odjemalca** (oblika `123…apps.googleusercontent.com`) in ga vpiši v aplikaciji: **☁ Nastavitve → Google OAuth Client ID → Shrani**.
+5. Klikni **☁ Prijava in sinhronizacija**. Ob prvem prijavi Google pokaže opozorilo »Aplikacija ni preverjena« — to je pričakovano (lastna aplikacija), nadaljuj z *Napredno → Pojdi na Zvezek (nevarno)*.
+
+Podatki so v Drive vidni samo tej aplikaciji (appDataFolder), ne v običajnem seznamu datotek. Sinhronizacija se sproži samodejno po spremembah in ob odprtju aplikacije; ročno prek **☁ Nastavitve → Prijava in sinhronizacija**.
 
 - **Knjižnica dokumentov** — PDF, DOCX in slike, razvrščeni po predmetih (samo branje; izvirniki ostanejo nespremenjeni).
 - **Zapiski s plastmi** — vsaka stran zapiska ima plasti kot v Photoshopu:
@@ -57,10 +76,13 @@ Za namestitev na telefon: odpri URL v Chromeu → meni → »Dodaj na začetni z
 ```
 index.html            ogrodje
 styles.css            slog (vključno s tiskanjem)
-js/db.js              IndexedDB + model (predmeti, dokumenti, zapiski, plasti)
+js/db.js              IndexedDB + model (predmeti, dokumenti, zapiski, plasti, annotations)
 js/drawing.js         risarska plast (S Pen, pritisk, radirka, undo/redo)
-js/app.js             UI logika (knjižnica, urejevalnik, plasti, kopije)
-js/viewers.js         bralnika PDF (pdf.js) in DOCX (mammoth)
+js/pdfdoc.js          PDF urejevalnik s plastmi na straneh (leno risanje strani)
+js/app.js             UI logika (knjižnica, urejevalnik zapiskov, nastavitve, kopije)
+js/drive.js           Google OAuth + Drive appDataFolder operacije
+js/sync.js            sinhronizacijski mehanizem (merge po plasteh, grobnice)
+js/viewers.js         bralnika DOCX (mammoth) in slik
 vendor/               pdf.js 6.5.438, mammoth 1.13.1
 sw.js                 service worker (offline)
 gen_icons.py          generator ikon
@@ -68,7 +90,7 @@ gen_icons.py          generator ikon
 
 ## Ideje za nadaljevanje
 
-- Sinhronizacija med napravami (oblačna mapa ali lasten backend)
-- Poudarjanje/risanje čez PDF strani
-- Izvoz zapiska v pravi PDF brez tiskalnega pogovornega okna
+- Izvoz strani PDF s plastmi v nov PDF
 - Ročno pisanje s prepoznavo (OCR/HWR) v tekstovno plast
+- Orodja za miselne vzorce (okvirji, puščice)
+- Oblačni race v brisanju (trenutno: brisanje zahteva prijavo za razširjanje na druge naprave)

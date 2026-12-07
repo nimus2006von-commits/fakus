@@ -1,5 +1,5 @@
 const DB_NAME = 'zvezek-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise = null;
 
@@ -19,6 +19,12 @@ function openDb() {
       if (!db.objectStoreNames.contains('notes')) {
         const notes = db.createObjectStore('notes', { keyPath: 'id' });
         notes.createIndex('subjectId', 'subjectId');
+      }
+      if (!db.objectStoreNames.contains('annotations')) {
+        db.createObjectStore('annotations', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('sync')) {
+        db.createObjectStore('sync', { keyPath: 'key' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -58,6 +64,15 @@ export const store = {
   },
 };
 
+export async function getSyncValue(key, fallback) {
+  const rec = await store.get('sync', key);
+  return rec ? rec.value : fallback;
+}
+
+export async function setSyncValue(key, value) {
+  await store.put('sync', { key, value });
+}
+
 export function uid() {
   if (crypto.randomUUID) return crypto.randomUUID();
   return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
@@ -76,13 +91,14 @@ export async function createSubject(name, color) {
     color: color || pickColor(subjects.length),
     order: subjects.length,
     createdAt: Date.now(),
+    updatedAt: Date.now(),
   };
   await store.put('subjects', s);
   return s;
 }
 
 export function newLayer(type) {
-  const base = { id: uid(), type, visible: true };
+  const base = { id: uid(), type, visible: true, updatedAt: Date.now() };
   if (type === 'text') {
     return { ...base, name: 'Tekst', content: '', x: 8, y: 6, w: 84, fontSize: 18 };
   }
@@ -103,4 +119,23 @@ export function newNote(subjectId, docId = null, title = 'Nov zapisek') {
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
+}
+
+export async function getAnnotations(docId) {
+  let a = await store.get('annotations', docId);
+  if (!a) {
+    a = { id: docId, pages: {}, updatedAt: Date.now() };
+    await store.put('annotations', a);
+  }
+  return a;
+}
+
+export function pageState(ann, idx) {
+  if (!ann.pages[idx]) ann.pages[idx] = { layers: [], deleted: [] };
+  return ann.pages[idx];
+}
+
+export async function touchAnnotations(ann) {
+  ann.updatedAt = Date.now();
+  await store.put('annotations', ann);
 }

@@ -1,4 +1,4 @@
-const VERSION = 'zvezek-v1';
+const VERSION = 'zvezek-v2';
 const CACHE = VERSION + '-shell';
 
 const PRECACHE = [
@@ -9,6 +9,9 @@ const PRECACHE = [
   './js/app.js',
   './js/drawing.js',
   './js/viewers.js',
+  './js/drive.js',
+  './js/sync.js',
+  './js/pdfdoc.js',
   './vendor/pdf.min.mjs',
   './vendor/pdf.worker.min.mjs',
   './vendor/mammoth.browser.min.js',

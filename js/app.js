@@ -1,6 +1,9 @@
-import { store, uid, createSubject, newLayer, newNote, pickColor } from './db.js';
+import { store, uid, createSubject, newLayer, newNote, pickColor, getAnnotations } from './db.js';
 import { DrawSurface, PEN_COLORS, A4_ASPECT, LOGICAL_WIDTH, drawStroke } from './drawing.js';
 import { renderDoc } from './viewers.js';
+import { openPdfEditor } from './pdfdoc.js';
+import * as drive from './drive.js';
+import * as sync from './sync.js';
 
 const state = {
   subjects: [],
@@ -36,7 +39,7 @@ let saveTimer = null;
 function saveNoteNow() {
   if (!state.note) return;
   state.note.updatedAt = Date.now();
-  store.put('notes', state.note);
+  store.put('notes', state.note).then(() => sync.schedule());
 }
 function saveNoteDebounced() {
   clearTimeout(saveTimer);
@@ -62,6 +65,7 @@ async function init() {
   bindHeader();
   renderSidebar();
   showLibrary();
+  trySilentSync();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
@@ -82,6 +86,107 @@ function bindHeader() {
   $('#fileImage').addEventListener('change', insertImageFile);
   $('#fileBackup').addEventListener('change', importBackup);
   $('#btnBackup').addEventListener('click', toggleBackupMenu);
+  $('#btnSync').addEventListener('click', openSettingsModal);
+  document.addEventListener('zvezek-sync', updateSyncBadge);
+}
+
+let settingsModal = null;
+function openSettingsModal() {
+  if (settingsModal) { settingsModal.remove(); settingsModal = null; return; }
+  const ov = el('div', 'modal-ov');
+  const m = el('div', 'modal');
+  m.innerHTML = `
+    <h3>Nastavitve in sinhronizacija</h3>
+    <p class="muted">Prijava z Google računom sinhronizira zapiski, plasti in dokumente prek tvojega Google Drive (skrita mapa podatkov aplikacije, tvoj prostor 15 GB, ni stroškov).</p>
+    <label class="fld">Google OAuth Client ID
+      <input id="gcid" placeholder="1234567890-xxxx.apps.googleusercontent.com">
+    </label>
+    <p class="muted small">ID ustvariš na console.cloud.google.com → API-ji in storitve → Poverilnice → Ustvari poverilnice → ID odjemalca OAuth → Vrsta: Spletna aplikacija → Pooblaščeni izvori JavaScript: <code>${location.origin}</code>. API „Google Drive“ v projektu omogoči.
+    </p>
+    <div class="modal-row">
+      <button id="btnSaveCid" class="btn primary">Shrani</button>
+      <button id="btnSignIn" class="btn">☁ Prijava in sinhronizacija</button>
+      <button id="btnSignOut" class="btn ghost">Odjava</button>
+      <button id="btnCloseSettings" class="btn ghost">Zapri</button>
+    </div>
+    <div id="syncStatus" class="sync-status"></div>`;
+  ov.appendChild(m);
+  document.body.appendChild(ov);
+  settingsModal = ov;
+  const cid = m.querySelector('#gcid');
+  cid.value = drive.getClientId();
+  m.querySelector('#btnSaveCid').addEventListener('click', () => {
+    drive.setClientId(cid.value);
+    renderSyncStatus(m, 'ID shranjen.');
+  });
+  m.querySelector('#btnSignIn').addEventListener('click', async () => {
+    drive.setClientId(cid.value);
+    try {
+      await sync.syncNow(true);
+      await refreshLocalState();
+      renderSyncStatus(m, 'Sinhronizirano ✓');
+      renderSidebar();
+      if (state.view === 'library') renderLibrary();
+    } catch (e) {
+      renderSyncStatus(m, 'Napaka: ' + e.message);
+    }
+  });
+  m.querySelector('#btnSignOut').addEventListener('click', () => {
+    drive.signOut();
+    renderSyncStatus(m, 'Odjavljen. Lokalni podatki ostanejo na napravi.');
+  });
+  m.querySelector('#btnCloseSettings').addEventListener('click', closeSettingsModal);
+  ov.addEventListener('click', (e) => { if (e.target === ov) closeSettingsModal(); });
+  renderSyncStatus(m, drive.getClientId() ? 'Client ID nastavljen. Zadnja sinhronizacija: ' + lastSyncText() : 'Client ID še ni nastavljen.');
+}
+
+function closeSettingsModal() {
+  if (settingsModal) { settingsModal.remove(); settingsModal = null; }
+}
+
+function lastSyncText() {
+  const t = localStorage.getItem('zvezek-lastsync');
+  return t ? new Date(+t).toLocaleString('sl-SI') : 'nikoli';
+}
+
+function renderSyncStatus(m, text) {
+  const box = m.querySelector('#syncStatus');
+  if (box) box.textContent = text;
+}
+
+function updateSyncBadge(e) {
+  const btn = $('#btnSync');
+  if (!btn) return;
+  if (e.detail.done) {
+    btn.classList.remove('syncing');
+    if (e.detail.ok) {
+      localStorage.setItem('zvezek-lastsync', String(Date.now()));
+      btn.classList.add('sync-ok');
+    }
+  } else {
+    btn.classList.add('syncing');
+  }
+}
+
+async function refreshLocalState() {
+  [state.subjects, state.documents, state.notes] = await Promise.all([
+    store.all('subjects'),
+    store.all('documents'),
+    store.all('notes'),
+  ]);
+  state.subjects.sort((a, b) => a.order - b.order);
+}
+
+async function trySilentSync() {
+  if (!drive.getClientId()) return;
+  try {
+    await drive.ensureToken(false);
+    await sync.syncNow(false);
+    localStorage.setItem('zvezek-lastsync', String(Date.now()));
+    await refreshLocalState();
+    renderSidebar();
+    if (state.view === 'library') renderLibrary();
+  } catch (_) { /* tiha sinhronizacija ni obvezna */ }
 }
 
 async function ensureSubject() {
@@ -162,12 +267,13 @@ function renderSidebar() {
     item.addEventListener('contextmenu', async (e) => {
       e.preventDefault();
       if (!confirm(`Izbrišem predmet "${s.name}" skupaj z vsemi zapiski in dokumenti?`)) return;
-      for (const n of state.notes.filter((n) => n.subjectId === s.id)) await store.delete('notes', n.id);
-      for (const d of state.documents.filter((d) => d.subjectId === s.id)) await store.delete('documents', d.id);
+      for (const n of state.notes.filter((n) => n.subjectId === s.id)) { await store.delete('notes', n.id); await sync.addTombstone('note', n.id); }
+      for (const d of state.documents.filter((d) => d.subjectId === s.id)) { await store.delete('documents', d.id); await store.delete('annotations', d.id); await sync.addTombstone('doc', d.id); await sync.addTombstone('ann', d.id); }
       state.notes = state.notes.filter((n) => n.subjectId !== s.id);
       state.documents = state.documents.filter((d) => d.subjectId !== s.id);
       state.subjects = state.subjects.filter((x) => x.id !== s.id);
       await store.delete('subjects', s.id);
+      await sync.addTombstone('subject', s.id);
       if (state.subject === s.id) state.subject = null;
       renderSidebar(); showLibrary();
     });
@@ -226,6 +332,7 @@ function renderLibrary() {
     card.querySelector('.del').addEventListener('click', async () => {
       if (!confirm(`Izbrišem zapisek "${n.title}"?`)) return;
       await store.delete('notes', n.id);
+      await sync.addTombstone('note', n.id);
       state.notes = state.notes.filter((x) => x.id !== n.id);
       renderLibrary();
     });
@@ -250,6 +357,9 @@ function renderLibrary() {
     card.querySelector('.del').addEventListener('click', async () => {
       if (!confirm(`Izbrišem dokument "${d.name}"?`)) return;
       await store.delete('documents', d.id);
+      await store.delete('annotations', d.id);
+      await sync.addTombstone('doc', d.id);
+      await sync.addTombstone('ann', d.id);
       state.documents = state.documents.filter((x) => x.id !== d.id);
       renderLibrary();
     });
@@ -270,12 +380,13 @@ async function importFiles(e) {
     else if (lower.endsWith('.docx')) type = 'docx';
     else if (f.type.startsWith('image/')) type = 'image';
     if (type === 'other') { alert(`Preskočim "${f.name}" — podprta so PDF, DOCX in slike.`); continue; }
-    const doc = { id: uid(), subjectId: subj.id, name: f.name, type, mime: f.type, size: f.size, blob: f, createdAt: Date.now() };
+    const doc = { id: uid(), subjectId: subj.id, name: f.name, type, mime: f.type, size: f.size, blob: f, createdAt: Date.now(), updatedAt: Date.now() };
     await store.put('documents', doc);
     state.documents.push(doc);
   }
   renderSidebar();
   renderLibrary();
+  sync.schedule();
 }
 
 function showView(id) {
@@ -782,7 +893,11 @@ async function openDoc(id) {
   v.appendChild(content);
   try {
     const blob = doc.blob || (await store.get('documents', doc.id)).blob;
-    await renderDoc(content, doc, blob);
+    if (doc.type === 'pdf') {
+      await openPdfEditor(content, { ...doc, blob });
+    } else {
+      await renderDoc(content, doc, blob);
+    }
   } catch (err) {
     content.className = 'doc-content';
     content.textContent = 'Napaka pri odpiranju dokumenta: ' + err.message;
