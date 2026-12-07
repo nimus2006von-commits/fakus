@@ -14,27 +14,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Vklopi Pages (main / root)
-        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          code=$(python3 - <<'PY'
-import os, urllib.request, json
-req = urllib.request.Request(
-    "https://api.github.com/repos/%s/pages" % os.environ["GITHUB_REPOSITORY"],
-    data=json.dumps({"source": {"branch": "main", "path": "/"}}).encode(),
-    headers={
-        "Accept": "application/vnd.github+json",
-        "Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
-        "Content-Type": "application/json",
-        "User-Agent": "enable-pages-workflow",
-    },
-    method="POST",
-)
-try:
-    r = urllib.request.urlopen(req)
-    print("HTTP", r.status)
-except urllib.error.HTTPError as e:
-    print("HTTP", e.code, e.read().decode())
-    raise SystemExit(0 if e.code == 409 else 1)
-PY
-)
+          set -x
+          code=$(gh api -X POST "repos/$REPO/pages" -f 'source[branch]=main' -f 'source[path]=/' --include 2>&1 | tee /tmp/resp.txt | head -1)
           echo "$code"
+          grep -q "HTTP/2 201\|HTTP/2 409" /tmp/resp.txt || { cat /tmp/resp.txt; exit 1; }
