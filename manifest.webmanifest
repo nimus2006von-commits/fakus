@@ -1,0 +1,17 @@
+{
+  "name": "Zvezek — študentski organizator",
+  "short_name": "Zvezek",
+  "description": "Zapiski s plastmi (tekst, risba, slike) in knjižnica PDF/Word dokumentov po predmetih. Deluje offline.",
+  "lang": "sl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f5fa",
+  "theme_color": "#4f6ef7",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

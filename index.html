@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zvezek — študentski organizator</title>
+<meta name="description" content="Zapiski s plastmi (tekst, risba, slike) in knjižnica PDF/Word dokumentov po predmetih. Deluje offline.">
+<meta name="theme-color" content="#4f6ef7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<script src="vendor/mammoth.browser.min.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <button id="btnHome" class="logo" title="Vsi predmeti">📓 Zvezek</button>
+  <input id="searchInput" type="search" placeholder="Išči zapisk in dokumente…">
+  <div class="header-actions">
+    <button id="btnNewNote" class="btn primary">+ Zapisek</button>
+    <button id="btnImport" class="btn">+ Dokument</button>
+    <div class="backup-wrap">
+      <button id="btnBackup" class="btn" title="Predmeti in varnostna kopija">⋮</button>
+      <div id="backupMenu" class="menu" hidden></div>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <aside id="sidebar" class="sidebar"></aside>
+  <main class="main">
+    <section id="viewLibrary"></section>
+    <section id="viewNote" hidden></section>
+    <section id="viewDoc" hidden></section>
+  </main>
+</div>
+
+<input type="file" id="fileImport" multiple hidden accept=".pdf,.docx,image/*">
+<input type="file" id="fileImage" hidden accept="image/*">
+<input type="file" id="fileBackup" hidden accept="application/json,.json">
+<div id="printRoot"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
