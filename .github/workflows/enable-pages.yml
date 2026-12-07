@@ -8,6 +8,7 @@ on:
 permissions:
   pages: write
   contents: read
+  administration: write
 
 jobs:
   enable:
@@ -19,6 +20,5 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -x
-          code=$(gh api -X POST "repos/$REPO/pages" -f 'source[branch]=main' -f 'source[path]=/' --include 2>&1 | tee /tmp/resp.txt | head -1)
-          echo "$code"
+          gh api -X POST "repos/$REPO/pages" -f 'source[branch]=main' -f 'source[path]=/' --include 2>&1 | tee /tmp/resp.txt | head -1
           grep -q "HTTP/2 201\|HTTP/2 409" /tmp/resp.txt || { cat /tmp/resp.txt; exit 1; }
